@@ -111,6 +111,10 @@ h2.sec{font-size:20px;margin:26px 0 10px;letter-spacing:-.01em}
 .bigplay svg{fill:currentColor;stroke:none}
 .notes{font-size:16px;line-height:1.6;overflow-wrap:anywhere}
 .notes a{word-break:break-all}
+.notes p{margin:0 0 .8em}
+.notes ul,.notes ol{margin:0 0 .8em;padding-left:1.3em}
+.notes li{margin:.2em 0}
+.notes blockquote{margin:0 0 .8em;padding-left:.8em;border-left:3px solid currentColor;opacity:.85}
 .ts{color:var(--acc);font-weight:650;font-variant-numeric:tabular-nums;padding:0 2px;border-radius:4px;
   background:color-mix(in srgb,var(--acc) 12%,transparent)}
 

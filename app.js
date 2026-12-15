@@ -42,7 +42,7 @@ let settings = store.get('settings', {speed: 1});
 let cur = store.get('cur', null);          // aktuelle Episode
 const saveFavs = () => store.set('favs', favs);
 const saveMarks = () => store.set('marks', marks);
-const lite = e => ({id: e.id, pid: e.pid, pname: e.pname, title: e.title, art: e.art, url: e.url, dur: e.dur, date: e.date});
+const lite = e => ({id: e.id, guid: e.guid, pid: e.pid, pname: e.pname, title: e.title, art: e.art, url: e.url, dur: e.dur, date: e.date});
 
 /* ---------- Apple-Podcast-Verzeichnis ---------- */
 const API = 'https://itunes.apple.com/';
@@ -71,10 +71,10 @@ async function itunes(path, params) {
 }
 const mapPod = r => ({
   id: r.collectionId, name: r.collectionName, artist: r.artistName,
-  art: r.artworkUrl600 || r.artworkUrl100, genre: r.primaryGenreName, count: r.trackCount
+  art: r.artworkUrl600 || r.artworkUrl100, genre: r.primaryGenreName, count: r.trackCount, feed: r.feedUrl
 });
 const mapEp = (r, pod) => ({
-  id: r.trackId, pid: r.collectionId, pname: r.collectionName || pod?.name, title: r.trackName,
+  id: r.trackId, guid: r.episodeGuid, pid: r.collectionId, pname: r.collectionName || pod?.name, title: r.trackName,
   date: r.releaseDate, dur: (r.trackTimeMillis || 0) / 1000, url: r.episodeUrl,
   notes: r.description || r.shortDescription || '', art: r.artworkUrl600 || r.artworkUrl160 || pod?.art
 });
@@ -105,8 +105,7 @@ function toText(t) {
   const doc = new DOMParser().parseFromString(h, 'text/html');
   return doc.body.textContent || '';
 }
-function richText(raw) {
-  const t = toText(raw || '').replace(/\n{3,}/g, '\n\n').trim();
+function linkify(t) {
   const re = /(https?:\/\/[^\s<>"]+)|(\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b)/g;
   let out = '', i = 0, m;
   while ((m = re.exec(t))) {
@@ -121,7 +120,76 @@ function richText(raw) {
       i = m.index + m[0].length;
     }
   }
-  return (out + esc(t.slice(i))).replace(/\n/g, '<br>');
+  return out + esc(t.slice(i));
+}
+function richText(raw) {
+  return linkify(toText(raw || '').replace(/\n{3,}/g, '\n\n').trim()).replace(/\n/g, '<br>');
+}
+/* HTML-Show-Notes aus dem Feed: nur harmlose Tags übernehmen */
+const KEEP = /^(P|BR|UL|OL|LI|B|STRONG|I|EM|BLOCKQUOTE)$/;
+const DROP = /^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|IMG|PICTURE|SVG|VIDEO|AUDIO|FORM|INPUT|BUTTON|NOSCRIPT|TEMPLATE|HEAD|TITLE|META|LINK)$/;
+function safeHtml(raw) {
+  const walk = (node, inA) => {
+    let out = '';
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) { out += inA ? esc(n.data) : linkify(n.data); continue; }
+      if (n.nodeType !== 1 || DROP.test(n.tagName)) continue;
+      const tag = n.tagName;
+      if (tag === 'A') {
+        const h = (n.getAttribute('href') || '').trim(), inner = walk(n, true);
+        out += /^(https?:|mailto:)/i.test(h) ? `<a href="${esc(h)}" target="_blank" rel="noopener">${inner}</a>` : inner;
+      } else if (tag === 'BR') out += '<br>';
+      else if (KEEP.test(tag)) { const t = tag.toLowerCase(); out += `<${t}>${walk(n, inA)}</${t}>`; }
+      else if (/^H[1-6]$/.test(tag)) out += `<p><strong>${walk(n, inA)}</strong></p>`;
+      else if (/^(DIV|SECTION|ARTICLE|TABLE|TR|PRE|FIGURE)$/.test(tag)) out += `<p>${walk(n, inA)}</p>`;
+      else out += walk(n, inA);
+    }
+    return out;
+  };
+  const doc = new DOMParser().parseFromString(raw, 'text/html');
+  return walk(doc.body, false).replace(/<p>(\s|<br>|&nbsp;)*<\/p>/g, '').replace(/(<br>\s*){3,}/g, '<br><br>').trim();
+}
+
+/* ---------- Vollständige Show Notes aus dem RSS-Feed ----------
+   Klappt nur, wenn der Server des Podcasts den Abruf aus dem Browser erlaubt (CORS).
+   Sonst bleibt es still bei der Kurzbeschreibung aus dem Apple-Verzeichnis. */
+const feedCache = new Map();
+function loadFeed(url) {
+  if (!url) return Promise.resolve(null);
+  if (!feedCache.has(url)) feedCache.set(url, (async () => {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const r = await fetch(url, {signal: ctl.signal});
+      if (!r.ok) throw new Error(r.status);
+      const xml = new DOMParser().parseFromString(await r.text(), 'text/xml');
+      if (xml.getElementsByTagName('parsererror').length) throw new Error('XML');
+      return [...xml.getElementsByTagName('item')].map(it => {
+        const get = name => it.getElementsByTagName(name)[0]?.textContent?.trim() || '';
+        return {guid: get('guid'), title: get('title'), url: it.getElementsByTagName('enclosure')[0]?.getAttribute('url') || '',
+          notes: get('content:encoded') || get('description') || get('itunes:summary')};
+      });
+    } catch { feedCache.delete(url); return null; }
+    finally { clearTimeout(timer); }
+  })());
+  return feedCache.get(url);
+}
+const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const bareUrl = u => String(u || '').split('?')[0].replace(/^https?:\/\//, '');
+const matchItem = (items, ep) =>
+  items.find(i => ep.guid && i.guid === ep.guid) ||
+  items.find(i => ep.url && i.url && bareUrl(i.url) === bareUrl(ep.url)) ||
+  items.find(i => norm(i.title) === norm(ep.title));
+async function fullNotes(ep) {
+  let pod;
+  try { pod = await loadPodcast(ep.pid); } catch { return; }
+  const items = await loadFeed(pod.feed);
+  const it = items && matchItem(items, ep);
+  if (!it?.notes) return;
+  const box = view.querySelector('.notes');
+  if (!box || route() !== `ep/${ep.pid}/${ep.id}`) return;
+  const isHtml = /<[a-z][\s\S]*>/i.test(it.notes);
+  if (toText(it.notes).trim().length <= toText(ep.notes || '').trim().length) return;
+  box.innerHTML = isHtml ? safeHtml(it.notes) : richText(it.notes);
 }
 const shortText = raw => toText(raw || '').replace(/\s+/g, ' ').trim().slice(0, 220);
 
@@ -273,6 +341,7 @@ async function episode(pid, id) {
     else playEp(ep, t);
   });
   drawEpMarks(ep);
+  fullNotes(ep);
 }
 function drawEpMarks(ep) {
   const box = $('#epMarks'); if (!box) return;
