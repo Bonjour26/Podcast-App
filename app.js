@@ -159,7 +159,8 @@ function loadFeed(url) {
   if (!feedCache.has(url)) feedCache.set(url, (async () => {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
     try {
-      const r = await fetch(url, {signal: ctl.signal});
+      // Auf der https-Seite blockiert der Browser http-Adressen, daher auf https umstellen
+      const r = await fetch(url.replace(/^http:\/\//i, 'https://'), {signal: ctl.signal});
       if (!r.ok) throw new Error(r.status);
       const xml = new DOMParser().parseFromString(await r.text(), 'text/xml');
       if (xml.getElementsByTagName('parsererror').length) throw new Error('XML');
