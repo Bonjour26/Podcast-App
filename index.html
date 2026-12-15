@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Podcasts</title>
+<meta name="description" content="Podcasts suchen, Favoriten verwalten, Show Notes lesen und wichtige Stellen mit Markern wiederfinden.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121016" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Podcasts">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <button id="back" class="icon" aria-label="Zurück" hidden>
+    <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <h1 id="title">Podcasts</h1>
+</header>
+
+<main id="view"></main>
+
+<div id="mini" hidden>
+  <img id="miniArt" alt="">
+  <button id="miniOpen" class="mini-text">
+    <span id="miniTitle"></span>
+    <span id="miniSub"></span>
+  </button>
+  <button id="miniPlay" class="icon big" aria-label="Abspielen"></button>
+  <div id="miniBar"><i></i></div>
+</div>
+
+<nav id="tabs">
+  <a href="#" data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Start</a>
+  <a href="#search" data-tab="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Suche</a>
+  <a href="#marks" data-tab="marks"><svg viewBox="0 0 24 24"><path d="M7 3.5h10v17l-5-4-5 4z"/></svg>Marker</a>
+</nav>
+
+<section id="player" hidden aria-label="Player">
+  <div class="p-inner">
+    <button id="pClose" class="icon" aria-label="Player schließen">
+      <svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>
+    </button>
+    <img id="pArt" alt="">
+    <h2 id="pTitle"></h2>
+    <button id="pPod" class="link"></button>
+    <div class="scrub">
+      <input id="pSeek" type="range" min="0" max="1000" value="0" aria-label="Position">
+      <div id="pMarks"></div>
+    </div>
+    <div class="times"><span id="pCur">0:00</span><span id="pRem">-0:00</span></div>
+    <div class="ctrl">
+      <button id="pBack" class="icon skip" aria-label="15 Sekunden zurück"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg><b>15</b></button>
+      <button id="pPlay" class="icon play" aria-label="Abspielen"></button>
+      <button id="pFwd" class="icon skip" aria-label="30 Sekunden vor"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/></svg><b>30</b></button>
+    </div>
+    <div class="tools">
+      <button id="pSpeed" class="pill">1×</button>
+      <button id="pSleep" class="pill">Sleep-Timer</button>
+      <button id="pMark" class="pill accent">+ Marker</button>
+    </div>
+    <h3 class="p-h">Marker in dieser Episode</h3>
+    <ul id="pMarkList" class="marklist"></ul>
+  </div>
+</section>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+
+<audio id="au" preload="metadata" playsinline></audio>
+<script src="app.js"></script>
+</body>
+</html>
